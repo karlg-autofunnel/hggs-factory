@@ -1,0 +1,13 @@
+# Motion pool — downloaded on Phase 0 via setup_motion_videos.py (not committed)
+motion_videos/
+
+# Generated outputs
+Content/
+**/__pycache__/
+*.pyc
+*.pyo
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*

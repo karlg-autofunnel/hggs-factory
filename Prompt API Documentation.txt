@@ -1,0 +1,224 @@
+# Fashion Extraction & Motion Videos API for LLMs
+
+This document outlines how external systems, scripts, and LLM agents can programmatically fetch saved prompt history, outfits, and upload/stream motion video assets.
+
+**Authentication Note**: Read operations (`GET`) for saved prompts and uploaded videos **do not require authentication**. They are publicly accessible using just the `userId` or filenames. Write/Upload operations require appropriate payload configuration.
+
+---
+
+## 1. Random Saved Prompt Picking API
+
+If you want to fetch a random prompt and its extracted fashion outfit layout from the database for random generation or pipeline integration:
+
+**Endpoint**: `/api/prompts/random/{userId}`
+**Method**: `GET`
+
+### Example Request
+```bash
+curl "https://<your-host>/api/prompts/random/all"
+```
+
+### Output Format
+```json
+{
+  "id": "prompt-document-id",
+  "userId": "user-google-id",
+  "initialPrompt": "...",
+  "jsonResult": {
+    "subject_outfit": {
+      "garment_style": "...",
+      ...
+    }
+  },
+  "createdAt": {
+    "seconds": 1783329600,
+    "nanoseconds": 0
+  }
+}
+```
+
+---
+
+## 2. Motion Videos API
+
+This set of endpoints allows external LLMs, agents, and pipelines to retrieve, stream, upload, or manage video assets of any size completely free of charge (hosted ephemerally on the container storage, synchronized with Firestore).
+
+### List All Uploaded Videos
+**Endpoint**: `/api/videos`
+**Method**: `GET`
+
+#### Example Request
+```bash
+curl "https://<your-host>/api/videos"
+```
+
+#### Output Format
+```json
+[
+  {
+    "id": "firestore-doc-id",
+    "userId": "user-google-id",
+    "originalName": "runway_motion.mp4",
+    "filename": "video-1783329600000-123456789.mp4",
+    "mimeType": "video/mp4",
+    "size": 15482901,
+    "createdAt": {
+      "seconds": 1783329600,
+      "nanoseconds": 0
+    }
+  }
+]
+```
+
+### Stream / Download a Video
+Supports standard HTTP byte-range requests for seamless inline streaming and scrubbing in video players.
+
+**Endpoint**: `/api/videos/download/{filename}`
+**Method**: `GET`
+
+#### Example Request
+```bash
+# Returns the binary stream of the video asset
+curl -O "https://<your-host>/api/videos/download/video-1783329600000-123456789.mp4"
+```
+
+### Get Random Video Metadata (No Auth / No User ID Required)
+Pick a random video from the global library of uploaded motion videos.
+
+**Endpoint**: `/api/videos/random`
+**Method**: `GET`
+
+#### Example Request
+```bash
+curl "https://<your-host>/api/videos/random"
+```
+
+#### Response Format
+```json
+{
+  "id": "firestore-doc-id",
+  "userId": "user-google-id",
+  "originalName": "runway_motion.mp4",
+  "filename": "video-1783329600000-123456789.mp4",
+  "mimeType": "video/mp4",
+  "size": 15482901,
+  "createdAt": {
+    "seconds": 1783329600,
+    "nanoseconds": 0
+  },
+  "url": "https://jsgtqzbmdvpsidcimtia.supabase.co/storage/v1/object/public/Videos/video-1783329600000-123456789.mp4"
+}
+```
+
+### Direct Random Video Stream Redirect (No Auth / No User ID Required)
+Directly redirects to a random video file stream from the library. Perfect for integration inside external video tag `src` attributes or media player applications.
+
+**Endpoint**: `/api/videos/random/stream`
+**Method**: `GET`
+
+#### Example Request
+```bash
+# Redirects directly to the public CDN location of a random video file
+curl -L "https://<your-host>/api/videos/random/stream"
+```
+
+### Upload a Video Asset (Any Size)
+**Endpoint**: `/api/videos/upload`
+**Method**: `POST`
+**Body**: `multipart/form-data` containing a `video` field.
+
+#### Example Request
+```bash
+curl -X POST -F "video=@/path/to/local_video.mp4" "https://<your-host>/api/videos/upload"
+```
+
+#### Response Format
+```json
+{
+  "originalName": "local_video.mp4",
+  "filename": "video-1783329600000-123456789.mp4",
+  "mimeType": "video/mp4",
+  "size": 15482901,
+  "url": "/api/videos/download/video-1783329600000-123456789.mp4"
+}
+```
+
+### Delete a Video Asset
+**Endpoint**: `/api/videos/{filename}`
+**Method**: `DELETE`
+
+#### Example Request
+```bash
+curl -X DELETE "https://<your-host>/api/videos/video-1783329600000-123456789.mp4"
+```
+
+---
+
+## 3. Primary Use Case: Getting a Random Outfit with a Preset Prompt
+
+If you want to fetch a random outfit from a user's saved history and format it perfectly for an image generation pipeline, we have a dedicated text endpoint.
+
+**Note on AI Studio Security Gates**: If this application is running inside the Google AI Studio preview environment, standard `/api/...` routes might be blocked by a headless proxy security challenge ("Action required to load your app"). To fix this, deploy the app to Google Cloud Run, Vercel, or any standard node hosting provider. Once deployed, the endpoint will work headlessly without issues.
+
+**Endpoint**: `/api/random-outfit/{userId}`
+**Method**: `GET`
+**Query Parameters**:
+- `preset` (optional): The text prompt you want to prepend. If omitted, it defaults to the robust custom "Mia wide angle" character preset.
+
+### Example Request (Deployment required)
+
+```bash
+# Using the default "Mia" preset
+curl "https://outfit-extractor.vercel.app/api/random-outfit/all"
+
+# Overriding with a custom preset via query parameters
+curl "https://outfit-extractor.vercel.app/api/random-outfit/all?preset=Ultra%20detailed%20portrait..."
+```
+
+### Output Format
+This endpoint is specifically designed for your use case. It returns raw `text/plain` formatted exactly as:
+
+```text
+initialprompt:
+Ultra-realistic DSLR photo of a single Asian woman, A three-quarter portrait of a woman standing semi-full body, solo subject,  Curvy figure with perfect wide hips and thigh, a very very well endowed body. Set in a very simple casual, average American bedroom with very casual life-like stuff inside the room. soft glam makeup, slightly messy hair. Photorealistic skin texture, shallow depth of field, bright natural lucent window light, 8K detail, professional fashion photography. No socks, s3xy, good looking hair, clean hairstyle. The subject occupies the center and lower two-thirds of the frame, with her head positioned in the upper-middle section. Significantly increase the headroom and pull the camera back to create substantial empty space above her head. visibly bigger b00bs and hips.  wide-angle lens, 24mm or 35mm wide shot subject takes up 50% of the frame
+
+{
+  "subject_outfit": {
+    "garment_style": "swimwear",
+    "garment_fit": "form-fitting with cutout details",
+    ...
+  }
+}
+```
+*(No other markdown, JSON wrapping, or code blocks wrap this text)*
+
+---
+
+## Fallback: Fetching Raw JSON History Directly (No Deployment Needed)
+
+If you are running in the AI Studio preview environment and cannot bypass the proxy security cookie for the text endpoint above, LLMs can fetch the user's history directly from the public Google Cloud Firestore REST API. 
+
+Because the database security rules are set to `allow list: if true`, **no authentication is required** for this POST request.
+
+**URL**: `https://firestore.googleapis.com/v1/projects/gen-lang-client-0729304290/databases/ai-studio-a5fcd6f6-7a22-4d5d-b310-afab4361d2bf/documents:runQuery`
+**Method**: `POST`
+
+### Request Body (JSON)
+
+```json
+{
+  "structuredQuery": {
+    "from": [{"collectionId": "prompts"}],
+    "orderBy": [
+      {"field": {"fieldPath": "createdAt"}, "direction": "DESCENDING"}
+    ]
+  }
+}
+```
+
+### Processing the Response as an LLM
+The Firestore REST API returns a list of matching documents. To achieve the "Random prompt with preset" formatting:
+1. Parse the JSON array.
+2. Select a random index from the array.
+3. Access the outift map at `document.fields.jsonResult.stringValue` (which contains escaped JSON) or `mapValue` to extract the `subject_outfit` dictionary.
+4. Manually construct the final text string by prefixing it with your "Mia wide angle" preset and appending the parsed JSON.
